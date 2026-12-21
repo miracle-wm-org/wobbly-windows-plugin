@@ -57,41 +57,35 @@ const MAX_WOBBLE_SECONDS: f32 = 10.0;
 /// the window and weighted by its distance from the window's center. When the
 /// window only moves, both lags are equal and the window trails as one piece; when
 /// it is resized, only the moving edge trails. Everything only depends on
-/// `v_local`, so the window's content and its border bend identically.
+/// `local`, so the window's content and its border bend identically.
+///
+/// The compositor provides the `#version` line, `v_in`, `emit` and the uniforms it
+/// sets itself; only the lags are declared here.
 ///
 /// Each of the 8 rows is emitted as one strip of 2 * (8 - row) + 1 vertices, which
 /// is 80 vertices in all.
-const WOBBLE_GEOMETRY_SHADER: &str = r#"#version 320 es
-precision highp float;
-
+const WOBBLE_GEOMETRY_SHADER: &str = r#"
 layout(triangles) in;
 layout(triangle_strip, max_vertices = 80) out;
 
-in vec2 v_texcoord[];
-in vec2 v_local[];
-in vec4 v_world[];
-out vec2 g_texcoord;
-
-uniform mat4 u_world_to_clip;
 uniform vec2 u_lag_lo;
 uniform vec2 u_lag_hi;
 
 const int N = 8;
 
 // Emits the vertex at barycentric coordinates (1 - a - b, a, b).
-void emit(float a, float b) {
+void emit_at(float a, float b) {
     float c = 1.0 - a - b;
-    vec4 world = c * v_world[0] + a * v_world[1] + b * v_world[2];
-    vec2 local = c * v_local[0] + a * v_local[1] + b * v_local[2];
+    vec4 world = c * v_in[0].world + a * v_in[1].world + b * v_in[2].world;
+    vec2 local = c * v_in[0].local + a * v_in[1].local + b * v_in[2].local;
+    vec2 uv = c * v_in[0].uv + a * v_in[1].uv + b * v_in[2].uv;
 
     // 0 at the center of the window, 1 at its corners.
     vec2 centered = local * 2.0 - 1.0;
     float weight = 0.5 * dot(centered, centered);
     world.xy += mix(u_lag_lo, u_lag_hi, local) * weight;
 
-    gl_Position = u_world_to_clip * world;
-    g_texcoord = c * v_texcoord[0] + a * v_texcoord[1] + b * v_texcoord[2];
-    EmitVertex();
+    emit(world, uv, local);
 }
 
 void main() {
@@ -100,10 +94,10 @@ void main() {
         float b1 = float(row + 1) / float(N);
         for (int column = 0; column < N - row; ++column) {
             float a = float(column) / float(N);
-            emit(a, b0);
-            emit(a, b1);
+            emit_at(a, b0);
+            emit_at(a, b1);
         }
-        emit(float(N - row) / float(N), b0);
+        emit_at(float(N - row) / float(N), b0);
         EndPrimitive();
     }
 }
