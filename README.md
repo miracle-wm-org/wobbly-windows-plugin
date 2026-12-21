@@ -10,8 +10,7 @@ and border together).
 
 ## Requirements
 
-- An OpenGL ES 3.2 context (geometry shaders). Without one the compositor logs a
-  warning and windows move normally.
+- miracle-wm 0.13.0 or newer.
 - Animations enabled, with a `window_move` animation configured (e.g. `slide`).
 
 ## Installation
